@@ -6,7 +6,7 @@
 
 1. 在 iPhone 打开「设置 → 通用 → 关于本机」，点 iOS 版本查看构建号。对照兼容列表，并记下 CMHK 线路的原运营商版本。双卡时注意不要把另一张卡的版本记成 CMHK。
 2. 在不影响重要来电、支付和出行的环境测试。保留能拨打电话的备用线路。原配置下有呼叫问题时先联系运营商。
-3. 使用自己的账户为本地构建的 IPA 签名并安装，可以参考 [SideStore 安装指南](https://docs.sidestore.io/docs/installation/install)。初始化和续签可能需要电脑。升级时沿用原签名账户、应用标识和签名方式，保留自己的配对原件。
+3. 从 [v0.15 发布页](https://github.com/lhy-netizen/IPCC-Desk-Pocket/releases/tag/v0.15) 的 Assets 下载 `IPCC-Desk-Pocket-0.15.ipa`，或自行构建。用自己的账户签名并侧载，可以参考 [SideStore 安装指南](https://docs.sidestore.io/docs/installation/install)。初始化和续签可能需要电脑。升级时沿用原签名账户、应用标识和签名方式，保留自己的配对原件。
 4. 首次打开 App 以创建本机目录。连接可信 Wi-Fi，在 WireGuard 里导入「文件 → 我的 iPhone → IPCC Desk → Pocket03.conf」。该配置使用上游公开的本机测试参数，只把 10.7.0.1/32 指向本地 127.0.0.1:51821。切勿复用到远程服务器。
 
 ## 配对与只读检查

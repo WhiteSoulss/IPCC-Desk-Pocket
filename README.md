@@ -4,7 +4,11 @@
 
 香港与深圳之间使用 CMHK 的 iPhone 用户，可以用这个原生 iOS 实验工具读取本机的运营商配置，在符合条件的设备上手动选择香港或内地移动配置，并重新读取结果。
 
-**0.15 · 源码发布 · 简体中文 · AGPL-3.0**
+**0.15 · iOS 实验版 · 简体中文 · AGPL-3.0**
+
+[下载未签名 IPA](https://github.com/lhy-netizen/IPCC-Desk-Pocket/releases/download/v0.15/IPCC-Desk-Pocket-0.15.ipa) · [发布说明与 SHA-256](https://github.com/lhy-netizen/IPCC-Desk-Pocket/releases/tag/v0.15)
+
+仅匹配指定系统构建的 iPhone 18 Pro、18 Pro Max 和 Duo。**不支持 iPhone 17 系列。** 下载后需自行签名并侧载。每台手机都要用自己的配对记录。
 
 [初次使用](docs/USAGE.md) · [设备与构建号](docs/COMPATIBILITY.md) · [本地构建](docs/BUILD.md) · [故障排查](docs/TROUBLESHOOTING.md)
 
@@ -25,9 +29,9 @@
 
 ## 从哪里开始
 
-- **已有自行构建的 App**　先按[初次使用](docs/USAGE.md)完成只读检查。在测试期间保持自动模式关闭。
+- **准备安装**　先核对[设备与构建号](docs/COMPATIBILITY.md)，再按[初次使用](docs/USAGE.md)完成签名、配对和只读检查。在测试期间保持自动模式关闭。
 - **想阅读或修改源码**　查看 [src/Main.m](src/Main.m) 的界面和确认流程、[src/Device.m](src/Device.m) 的线路核对与提交逻辑，以及 [src/Route.h](src/Route.h) 的网络限制。
-- **想自行构建**　仓库不分发 IPA、Apple 运营商资源、配对记录、证书或隧道密钥。按[构建说明](docs/BUILD.md)在本地准备匹配资源。可通过 [profiles.json](profiles.json) 核对版本、固件来源及文件指纹。
+- **想自行构建**　Release 的 IPA 内含匹配用的运营商资源，源码目录不含这些文件。按[构建说明](docs/BUILD.md)在本地准备匹配资源。可通过 [profiles.json](profiles.json) 核对版本、固件来源及文件指纹。
 
 在 Linux 上用 Python 3、C 编译器及 OpenSSL 运行独立的模拟测试，无需连接手机。
 
