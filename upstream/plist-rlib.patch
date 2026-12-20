@@ -1,0 +1,11 @@
+--- a/vendor/plist_ffi-0.1.6/Cargo.toml
++++ b/vendor/plist_ffi-0.1.6/Cargo.toml
+@@ -41,8 +41,6 @@
+ name = "plist_ffi"
+ crate-type = [
+     "rlib",
+-    "staticlib",
+-    "cdylib",
+ ]
+ path = "src/lib.rs"
+ 

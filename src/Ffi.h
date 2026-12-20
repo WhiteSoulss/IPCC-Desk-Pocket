@@ -1,0 +1,31 @@
+#pragma once
+// Minimal C ABI declarations corresponding to idevice-ffi v0.1.68, MIT.
+typedef void* Handle;
+typedef void* Failure;
+extern Failure idevice_pairing_file_from_bytes(const unsigned char *,unsigned long,Handle *);
+extern void idevice_pairing_file_free(Handle);
+extern Failure idevice_tcp_provider_new(const void*,Handle,const char*,Handle*);
+extern void idevice_provider_free(Handle);
+extern void idevice_error_free(Failure);
+extern Failure lockdownd_connect(Handle,Handle*);
+extern Failure lockdownd_start_session(Handle,Handle);
+extern Failure lockdownd_get_value(Handle,const char*,const char*,Handle*);
+extern void lockdownd_client_free(Handle);
+extern int plist_get_node_type(Handle);
+extern unsigned int plist_array_get_size(Handle);
+extern Handle plist_array_get_item(Handle,unsigned int);
+extern Handle plist_dict_get_item(Handle,const char*);
+extern const char *plist_get_string_ptr(Handle,unsigned long long*);
+extern void plist_get_uint_val(Handle,unsigned long long*);
+extern void plist_free(Handle);
+extern Handle plist_new_dict(void);
+extern Handle plist_new_string(const char*);
+extern void plist_dict_set_item(Handle,const char*,Handle);
+extern void afc_client_free(Handle);
+extern Failure afc_make_directory(Handle,const char*);
+extern Failure afc_remove_path_and_contents(Handle,const char*);
+extern Failure afc_file_open(Handle,const char*,int,Handle*);
+extern Failure afc_file_write(Handle,const unsigned char*,unsigned long);
+extern Failure afc_file_close(Handle);
+extern void installation_proxy_client_free(Handle);
+extern Failure installation_proxy_install(Handle,const char*,Handle);

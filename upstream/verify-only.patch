@@ -1,0 +1,102 @@
+--- a/ffi/src/tunnel_provider.rs
++++ b/ffi/src/tunnel_provider.rs
+@@ -277,41 +277,29 @@
+     }
+ }
+ 
+-/// Creates a tunnel over the network via raw RPPairing protocol.
+-///
+-/// Use this when connecting to a device discovered via `_remotepairing._tcp`.
+-/// The connection goes: direct TCP → RPPairing (JSON) → tunnel.
+-///
+-/// `pairing_file` is used for pair-verify. If verification fails (typically
+-/// because the device has never been paired with this host) a full pair-setup
+-/// runs on the same connection and `pairing_file` is updated in place, so the
+-/// caller should persist it afterwards regardless of whether it was freshly
+-/// generated.
+-///
++/// IPCC Desk: connect once, accepting only an existing, valid pairing.
++/// Do not initiate pair setup or create a new trust relationship on failure.
++/// An error returns the failed stage number, not device or credential data.
+ ///
+ /// # Safety
+-/// All pointer arguments must be valid and non-null (except `pin_callback`/`pin_context`).
+-/// `pairing_file` is borrowed, not consumed.
++/// All pointers must be valid, non-null, and live for the duration of this
++/// synchronous function. The caller owns the pairing and all output buffers.
+ #[unsafe(no_mangle)]
+-pub unsafe extern "C" fn tunnel_create_rppairing(
++pub unsafe extern "C" fn pocket_verified_rp_tunnel(
+     addr: *const idevice_sockaddr,
+     addr_len: idevice_socklen_t,
+     hostname: *const c_char,
+     pairing_file: *mut RpPairingFileHandle,
+-    pin_callback: Option<extern "C" fn(context: *mut c_void) -> *const c_char>,
+-    pin_context: *mut c_void,
+     out_adapter: *mut *mut AdapterHandle,
+     out_handshake: *mut *mut RsdHandshakeHandle,
++    out_phase: *mut u32,
+ ) -> *mut IdeviceFfiError {
+-    if addr.is_null()
+-        || hostname.is_null()
+-        || pairing_file.is_null()
+-        || out_adapter.is_null()
+-        || out_handshake.is_null()
+-    {
++    if addr.is_null() || hostname.is_null() || pairing_file.is_null()
++        || out_adapter.is_null() || out_handshake.is_null() || out_phase.is_null() {
+         return ffi_err!(IdeviceError::FfiInvalidArg);
+     }
+-
++    let phase = unsafe { &mut *out_phase };
++    *phase = 81;
+     let socket_addr = match crate::util::c_socket_to_rust(addr as *const SockAddr, addr_len) {
+         Ok(a) => a,
+         Err(e) => return ffi_err!(e),
+@@ -321,22 +309,24 @@
+         Err(_) => return ffi_err!(IdeviceError::FfiInvalidString),
+     };
+     let rpf = unsafe { &mut (*pairing_file).0 };
+-    let ctx = PinCtx(pin_context);
+-
+     let res = run_sync_local(async {
+-        // Connect directly and use raw RPPairing protocol
+-        let stream = run_global_timeout(|| tokio::net::TcpStream::connect(socket_addr))
+-            .await
+-            .map_err(|e| IdeviceError::InternalError(format!("connect: {e}")))?;
+-        let conn = RpPairingSocket::new(stream);
+-
+-        let mut rpc = RemotePairingClient::new(conn, &host);
+-        rpc.connect(rpf, async || get_pin(pin_callback, &ctx))
+-            .await?;
+-
+-        finish_tunnel(&mut rpc, socket_addr).await
++        let connect = async {
++            // Keep the typed timeout or socket cause for the local A81 diagnostic.
++            // Only a category reaches the UI. Never retry or change the peer.
++            let stream = run_global_timeout(|| tokio::net::TcpStream::connect(socket_addr))
++                .await?;
++            let conn = RpPairingSocket::new(stream);
++            let mut rpc = RemotePairingClient::new(conn, &host);
++            *phase = 82;
++            rpc.attempt_pair_verify().await?;
++            *phase = 83;
++            rpc.validate_pairing(rpf).await?;
++            *phase = 84;
++            finish_tunnel(&mut rpc, socket_addr).await
++        };
++        tokio::time::timeout(std::time::Duration::from_secs(18), connect)
++            .await.unwrap_or(Err(IdeviceError::Timeout))
+     });
+-
+     match res {
+         Ok((adapter, handshake)) => {
+             write_result(adapter, handshake, out_adapter, out_handshake);
+--- a/ffi/Cargo.toml
++++ b/ffi/Cargo.toml
+@@ -137,4 +137,4 @@
+ cbindgen = "0.29.0"
+ 
+ [lib]
+-crate-type = ["staticlib", "cdylib", "rlib"]
++crate-type = ["staticlib"]
