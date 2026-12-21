@@ -1,4 +1,4 @@
-#include "Desk.h"
+#include "APN.h"
 #include "Intake.h"
 #include "Ffi.h"
 #include "Session.h"
@@ -16,7 +16,7 @@
 // keychain access group and the local device passcode, never sent to a server.
 extern NSString *const kSecClass,*const kSecClassGenericPassword,*const kSecAttrService,*const kSecAttrAccount;
 extern NSString *const kSecValueData,*const kSecReturnData,*const kSecAttrAccessible,*const kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
-extern int SecItemAdd(const void*,void**), SecItemCopyMatching(const void*,void**), SecItemDelete(const void*), SecItemUpdate(const void*,const void*);
+extern int SecItemAdd(const void*,void**), SecItemCopyMatching(const void*,void**), SecItemDelete(const void*);
 #define BASEITEM kSecClass:kSecClassGenericPassword,kSecAttrService:@"net.ipccdesk.pocket.hk",kSecAttrAccount:@"personal-local"
 static NSData *readKey(void){
     NSDictionary *q=@{BASEITEM,kSecReturnData:@YES}; void *p=NULL;
@@ -36,13 +36,13 @@ int savePair(NSData *d){
     if(![p isKindOfClass:[NSDictionary class]])return 10;
     if(!textField(p[@"HostID"])||!textField(p[@"SystemBUID"])||
        !bytesField(p[@"HostCertificate"])||!bytesField(p[@"HostPrivateKey"]))return 11;
-    NSDictionary *q=@{BASEITEM}, *attrs=@{kSecValueData:d,kSecAttrAccessible:kSecAttrAccessibleWhenUnlockedThisDeviceOnly};
-    int rc=SecItemUpdate((__bridge const void*)q,(__bridge const void*)attrs);
-    if(rc==-25300){
-        NSDictionary *item=@{BASEITEM,kSecValueData:d,kSecAttrAccessible:kSecAttrAccessibleWhenUnlockedThisDeviceOnly};
-        rc=SecItemAdd((__bridge const void*)item,NULL);
-    }
-    if(rc)return rc;
+    // Validate before asking Keychain to add a primary record. An unreadable
+    // item or a concurrent insert must never turn this into an overwrite.
+    int guard=deskPairGuard(d);
+    if(guard)return guard==1?41:guard==2?42:43;
+    NSDictionary *item=@{BASEITEM,kSecValueData:d,kSecAttrAccessible:kSecAttrAccessibleWhenUnlockedThisDeviceOnly};
+    int rc=SecItemAdd((__bridge const void*)item,NULL);
+    if(rc)return rc==-25299?13:rc;
     return [readKey() isEqual:d] ? 0 : 12;
 }
 BOOL forgetPair(void){
@@ -278,7 +278,7 @@ static void probeFiles(Handle l,Handle pair,IPCCDeskReadStatus *s,int mode,BOOL(
     }
 }
 extern int usleep(unsigned int);
-static void transfer(Handle pair,Handle l,IPCCDeskReadStatus *s,NSString *sel,int target,int mode,int checkedMode,BOOL automatic,BOOL voiceConfirmed,BOOL(^active)(void),DeskRP *rp){
+static void transfer(Handle pair,Handle l,IPCCDeskReadStatus *s,NSString *sel,int target,int mode,int checkedMode,BOOL automatic,BOOL voiceConfirmed,BOOL(^active)(void),DeskRP *rp,BOOL restore){
     if(!deskCanSubmit(mode,checkedMode,target,automatic,voiceConfirmed)||!active()||localPath()!=mode){
         s.finger=nil;s.note=@"W09  网络或授权发生变化，已停止。";return;
     }
@@ -330,6 +330,7 @@ static void transfer(Handle pair,Handle l,IPCCDeskReadStatus *s,NSString *sel,in
         Handle type=plist_new_string("CarrierBundle");if(!type)return;
         plist_dict_set_item(opts,"PackageType",type);
         double previous=[defs doubleForKey:@"lastTry"];
+        apnArm(s,target,mode,restore);
         [defs setInteger:target forKey:@"pending"];
         [defs setDouble:now() forKey:@"lastTry"];
         [defs setObject:s.finger forKey:@"pendingLine"];
@@ -337,6 +338,7 @@ static void transfer(Handle pair,Handle l,IPCCDeskReadStatus *s,NSString *sel,in
         [defs setBool:NO forKey:@"auto"];
         if(![defs synchronize]||!sessionLive(&guard)){
             [defs removeObjectForKey:@"pending"];[defs removeObjectForKey:@"pendingLine"];[defs removeObjectForKey:@"pendingProfile"];
+            apnCancel();
             [defs setDouble:previous forKey:@"lastTry"];[defs setBool:NO forKey:@"resume"];
             [defs synchronize];s.note=@"切换已中止，未提交。请重新读取。";return;
         }
@@ -468,8 +470,27 @@ static NSString *loginHint(StageError e,int retried){
     NSString *io=e.code==1?fmt(@" E%02d",e.io):@"";
     return fmt(@"A%02d · %d/%d%@%@\n%@",e.step,e.code,e.sub,io,retried?@" · 已尝试重连":@"",why);
 }
+static void syncAPN(Handle ld,Handle pair,DeskRP *rp,IPCCDeskReadStatus *s,int mode,
+                    int origin,int wanted,BOOL(^active)(void)){
+    NSString *binding=apnBinding(s);
+    BOOL (^refresh)(void)=^BOOL{
+        IPCCDeskReadStatus *fresh=[IPCCDeskReadStatus new];
+        return identity(ld,fresh)!=nil&&eq(binding,apnBinding(fresh))&&fresh.carrier==s.carrier;
+    };
+    deskSyncAPN(ld,pair,rp?rp->adapter:NULL,rp?rp->handshake:NULL,s,mode,origin,wanted,active,refresh);
+}
 IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int expectedProfile,int checkedMode,BOOL voiceConfirmed,BOOL(^active)(void)){
     IPCCDeskReadStatus *s=[IPCCDeskReadStatus new];s.line=@"CMHK · 454-12";
+    BOOL restore=target==DESK_RESTORE_HK;
+    if(restore){
+        if(automatic||apnPolicy()==APN_OFF||[defs integerForKey:@"pending"])return s;
+        target=1;
+    }
+    BOOL apnAfter=target==DESK_APN_AFTER;
+    BOOL onlyAPN=target==DESK_APN_CHECK||apnIsManual(target);
+    if((onlyAPN&&apnPolicy()==APN_OFF)||(automatic&&(apnAfter||onlyAPN))||
+       (target<0&&!onlyAPN&&!apnAfter&&target!=DESK_FILE_PROBE))return s;
+    if(apnAfter){target=0;apnAfter=[defs stringForKey:@"apn.armed"].length>0;}
     DeskLogin login={0};
     DeskRP remote={0};
     BOOL useRP=[defs boolForKey:@"useRP"];
@@ -506,7 +527,7 @@ IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int exp
     @try {
         ForegroundGuard __attribute__((objc_precise_lifetime)) stillHere=^BOOL{return active()&&mode==localPath();};
         int retried=0;
-        int readOnly=!automatic&&(target==0||target==DESK_FILE_PROBE);
+        int readOnly=!automatic&&((target==0&&!apnAfter)||target==DESK_FILE_PROBE||target==DESK_APN_CHECK);
         const BOOL waiting=[defs integerForKey:@"pending"]!=0;
         StageError loginError=useRP?
                 deskRPLogin(&remote,record.bytes,record.length,keepProbing,(__bridge void *)stillHere,recordStep):
@@ -535,6 +556,19 @@ IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int exp
         if(!stillHere()){s.carrier=0;s.finger=nil;s.note=loginHint((StageError){49},0);return s;}
         if(useRP)s.note=@"已通过 Remote Pairing 读取当前配置。";
         if(retried)s.note=@"已用原配对重新连接，读回成功。";
+        if(onlyAPN){
+            int wanted=target==DESK_APN_CN?2:target==DESK_APN_HK?1:0;
+            if((wanted&&(!expected||!eq(expected,apnBinding(s))||expectedProfile!=s.profile))||
+               [defs integerForKey:@"pending"]||!stillHere()||
+               (wanted&&(checkedMode!=mode||wanted!=s.carrier))){
+                s.note=@"线路、连接或配置已变化，请重新读取。未提交 APN。";
+                apnResult(s,APN_FAILED,s.note);
+                return s;
+            }
+            syncAPN(ld,pair,rp,s,mode,wanted?APN_MANUAL:APN_STATUS,wanted,stillHere);
+            s.note=[defs stringForKey:@"apn.message"];
+            return s;
+        }
         if(target==DESK_FILE_PROBE){
             if(automatic||[defs boolForKey:@"auto"]||[defs integerForKey:@"pending"]){
                 s.note=@"先关闭自动切换并核对待确认的操作。";s.finger=nil;return s;
@@ -560,6 +594,15 @@ IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int exp
                 [defs setBool:NO forKey:@"resume"];
                 s.note=s.carrier==1?@"已读回 CMHK，等待已结束。请检查通话和上网。":
                                      @"已读回内地移动，等待已结束。请检查通话和上网。";
+                if(apnAfter)syncAPN(ld,pair,rp,s,mode,APN_CONFIRMED,(int)pending,stillHere);
+                else{
+                    // A manual read may finish an IPCC wait but never grants
+                    // permission to install or remove a profile.
+                    BOOL restoring=[defs integerForKey:@"apn.restore"]!=0;
+                    apnCancel();
+                    if(apnPolicy()==APN_RESIDENT&&!restoring)
+                        syncAPN(ld,pair,rp,s,mode,APN_STATUS,APN_INSPECT,stillHere);
+                }
             }else{
                 [defs setBool:NO forKey:@"resume"];
                 [defs setBool:NO forKey:@"auto"];
@@ -574,12 +617,18 @@ IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int exp
         }
         if(!target&&s.carrier==2)s.note=@"当前是内地包。若通话异常，请暂停自动切换，先核实 CMHK 的 IMS 状态。";
         if(!target&&mode==110&&s.carrier==1)s.note=@"已通过 Pocket03 读到 CMHK。若通话异常，请先核实 IMS，勿重复安装。";
+        if(!target&&apnPolicy()==APN_RESIDENT){
+            syncAPN(ld,pair,rp,s,mode,APN_STATUS,APN_INSPECT,stillHere);
+            if(s.carrier==2&&apnCurrent(s,now())&&[defs integerForKey:@"apn.status"]==APN_ABSENT)
+                s.note=@"未安装 cmhk。请先选中 CMHK 数据线路，再到下方点「安装 cmhk」。";
+        }
         if(!target)return s;
         if(!pocketProfile(expectedProfile)||expectedProfile!=s.profile){
             [defs setBool:NO forKey:@"auto"];[defs setBool:NO forKey:@"resume"];
             s.finger=nil;s.note=@"与确认的设备或系统不匹配，已停止提交。";return s;
         }
-        if(!expected||!eq(expected,s.finger)){[defs setBool:NO forKey:@"auto"];[defs setBool:NO forKey:@"resume"];s.note=@"与首次核对的 SIM 不一致，未操作。";return s;}
+        if(!expected||!eq(expected,restore?apnBinding(s):s.finger)){[defs setBool:NO forKey:@"auto"];[defs setBool:NO forKey:@"resume"];s.note=@"与首次核对的 SIM 不一致，未操作。";return s;}
+        if(restore&&s.carrier==1){s.note=@"已是香港包，未写入。请重新读取，再确认恢复 APN。";return s;}
         if(s.carrier==target){s.note=@"当前配置与所选地区一致，无需切换。";return s;}
         if(automatic&&(!deskApprovedRoute()||![defs boolForKey:@"auto"]||!eq([defs stringForKey:@"approved"],s.finger))){s.note=@"自动切换未授权。";return s;}
         double recent=[defs doubleForKey:@"lastTry"];
@@ -587,7 +636,7 @@ IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int exp
         if((target!=1&&target!=2)||!active())return s;
         [defs setBool:automatic forKey:@"resume"];
         deskMark(30);
-        transfer(pair,ld,s,sel,target,mode,checkedMode,automatic,voiceConfirmed,active,rp);
+        transfer(pair,ld,s,sel,target,mode,checkedMode,automatic,voiceConfirmed,active,rp,restore);
         if(s.submitted&&s.carrier){
             if(stillHere()&&target==[defs integerForKey:@"pending"]&&
                deskReadback(target,s.carrier,eq(s.finger,[defs stringForKey:@"pendingLine"]))==CHECK_MATCHED){
@@ -596,6 +645,7 @@ IPCCDeskReadStatus *runDesk(int target,NSString *expected,BOOL automatic,int exp
                 [defs setBool:!alternate&&[defs boolForKey:@"resume"]&&deskApprovedRoute()&&eq([defs stringForKey:@"approved"],s.finger) forKey:@"auto"];
                 [defs setBool:NO forKey:@"resume"];
                 [defs synchronize];
+                syncAPN(ld,pair,rp,s,mode,APN_CONFIRMED,target,stillHere);
             }else{
                 s.carrier=0;s.finger=nil;
                 s.note=@"读回条件已变化。请重新读取，不要重复提交。";

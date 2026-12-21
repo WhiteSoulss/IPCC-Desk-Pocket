@@ -181,7 +181,7 @@ with tempfile.TemporaryDirectory() as directory:
     (tmp/"mock.c").write_text(MOCK)
     subprocess.run([os.environ.get("CC","gcc"),"-shared","-fPIC","-std=gnu17","-Wall","-Werror",
                     "-O2","-I",str(HERE),str(HERE/"src/Stage.c"),str(tmp/"mock.c"),
-                    "-Wl,-z,defs","-o",str(tmp/"mock.so")],check=True)
+                    ("-Wl,-undefined,error" if os.uname().sysname=="Darwin" else "-Wl,-z,defs"),"-o",str(tmp/"mock.so")],check=True)
     lib=ct.CDLL(str(tmp/"mock.so"))
     lib.runTests.argtypes=[ct.POINTER(Item),ct.c_int]
     lib.runTests.restype=ct.c_int

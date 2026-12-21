@@ -55,6 +55,9 @@ NSString *deskImportMessage(int rc){
         case 10:case 11:return @"P11  缺少有效的配对信息。请使用这台手机导出的配对记录，勿使用 APN 文件。";
         case 12:return @"P12  钥匙串回读失败，已保留导入副本。请检查签名。";
         case 13:return @"P13  已有配对记录，未覆盖。请重新打开 App 核对。";
+        case 41:return @"P41  这份文件缺少完整的传统配对信息。请使用本机的传统配对副本，保留 RP。";
+        case 42:return @"P42  传统配对证书与密钥不匹配，未保存。原有记录不变。";
+        case 43:return @"P43  无法核对传统配对证书，未保存。原有记录不变。";
         case 30:case 31:case 32:return fmt(@"P%d  本机导入中断。请只反馈错误码，勿发送配对文件。",rc);
         default:return fmt(@"钥匙串错误 %d。请检查签名，导入副本仍在。",rc);
     }

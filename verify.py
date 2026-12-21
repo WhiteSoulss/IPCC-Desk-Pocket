@@ -4,7 +4,7 @@ from pathlib import Path
 from build import verify
 from verify_layout import check_layout
 here=Path(__file__).resolve().parent
-path=Path(sys.argv[1]) if len(sys.argv)>1 else here.parent/'IPCC-Desk-Pocket-0.15.ipa'
+path=Path(sys.argv[1]) if len(sys.argv)>1 else here.parent/'IPCC-Desk-Pocket-0.15.3-APN.ipa'
 prefix='Payload/IPCCDesk.app/'
 with zipfile.ZipFile(path) as z:
     assert z.testzip() is None
@@ -14,11 +14,25 @@ with zipfile.ZipFile(path) as z:
     info=plistlib.loads(z.read(prefix+'Info.plist'))
     assert info==plistlib.loads((here/'Info.plist').read_bytes())
     exe=z.read(prefix+'IPCCDesk')
+    import re
+    assert not re.search(rb"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----[\r\n]+[a-zA-Z0-9/+]{24}", exe)
+    assert str(Path.home()).encode()+b'/' not in exe, "remap local account paths before distribution"
+    assert hashlib.sha256((here/'apn/CMHK.xml').read_bytes()).hexdigest()=='51d4c4b3437196c601ffa9df874a68cdf9c286b75a5fb95ad79164fe29c94ab8'
     verify(exe,17<<16)
     check_layout(exe)
     assert info['UIFileSharingEnabled'] and info['LSSupportsOpeningDocumentsInPlace']
-    assert info['CFBundleShortVersionString']=='0.15' and info['CFBundleVersion']=='15'
+    assert info['CFBundleShortVersionString']=='0.15.3' and info['CFBundleVersion']=='18'
     assert info['CFBundleIdentifier']=='net.ipccdesk.pocket'
+    assert (here/'apn'/'CMHK.xml').read_bytes() in exe
+    assert b'InstallProfileSilent' not in exe and b'net.ipccdesk.pocket.apn.cmhk' in exe
+    for key in (b'checkAPN',b'syncCurrentAPN',b'changeAPN',b'restoreHK',b'apn.policy17',b'setSelectedSegmentIndex:',b'com.apple.mobile.MCInstall',b'GetProfileList',b'RemoveProfile',b'InstallProfile'):
+        assert key in exe,key
+    for label in ('常驻','跟随','关闭','恢复香港原厂配置','安装 cmhk','已安装','未安装','待确认','检查失败'):
+        assert label.encode('utf-16le') in exe,label
+    assert b'importClassicKeepingRP:' in exe and b'reviewed18' in exe
+    assert b'_SecItemUpdate' not in exe
+    for label in ('导入传统配对 · 保留 RP','RP 已启用 · 切回传统配对','另存传统配对，保留 RP？'):
+        assert label.encode('utf-16le') in exe,label
     for old in (b'UIDocumentPicker',b'initForOpeningContentTypes:',b'_UTTypeItem',b'UniformTypeIdentifiers.framework'):
         assert old not in exe
     for current in (b'ipccImportLocal:',b'Import',b'_openat',b'_fstatat',b'_unlinkat',b'_SecItemCopyMatching'):

@@ -1,10 +1,10 @@
-# 构建和测试 0.15
+# 构建和测试 0.15.3 · APN
 
 在仓库根目录运行以下命令。构建需要自己准备运营商原始资源，签名需要自己的开发者账户。源码不含预签名应用、IPCC、配对文件、设备凭据或 VPN 配置。不要把这些文件提交到 Git。
 
 ## 1. 先运行独立测试
 
-在 Linux 上准备 Python 3.9+、GCC 和 OpenSSL 命令行工具，保留 Python 断言。不要使用 `-O` 或设置 `PYTHONOPTIMIZE`。只读测试使用本机回环、临时目录、模拟设备响应和临时密钥，无需提供真实配对文件。
+在 Linux 或 macOS 准备 Python 3.9+、GCC 或 Clang 和 OpenSSL 3 命令行工具，保留 Python 断言。不要使用 `-O` 或设置 `PYTHONOPTIMIZE`。只读测试使用本机回环、临时目录、模拟设备响应和临时密钥，无需提供真实配对文件。
 
 ```sh
 sh test_local.sh --source-only
@@ -14,7 +14,7 @@ sh test_local.sh --source-only
 
 ## 2. 准备上游源码
 
-将下面两个原始 ZIP 原样放进 `upstream/`。不要重新压缩。也可从项目页下载同版本的源代码 ZIP，再按命令中的文件名保存。
+从 Git 获取源码后，请将以下两个上游 ZIP 原样放进 `upstream/`。不要重新压缩。若已备好两个归档，可直接执行 `python3 -B prepare_upstream.py`。
 
 ```sh
 curl --fail --show-error --location https://github.com/SideStore/em_proxy/archive/refs/tags/v0.9.3.zip -o upstream/em_proxy-0.9.3.zip
@@ -56,14 +56,21 @@ sh build_ffi.sh
 
 ## 5. 打包
 
-准备 Zig 0.13 和 LLVM ld64.lld 19，将二者加入 PATH 或设置 ZIG 与 LD64_LLD。把下面的 EM_PROXY 改为本地绝对路径。请在单独的构建目录执行，先移走同名产物。
+本地 APN 版本在 macOS 使用 Xcode 的 iPhoneOS SDK 构建。上一步的 build_ffi.sh 会加入 apn/ 下的模块并执行本地模拟测试。需要 Rust 2024 edition 支持、aarch64-apple-ios 目标和 Apple 命令行工具。先执行第 2 至 4 节，再运行下面的命令。不要使用未加 APN 模块的旧静态库。
+
+```sh
+EM_PROXY=/path/to/EMProxy.xcframework/ios-arm64/libem_proxy.a sh build_macos_apn.sh
+python3 -B verify.py ../IPCC-Desk-Pocket-0.15.3-APN.ipa
+```
+
+原版 Zig 路径保留供参考，本分支未验证该路径。准备 Zig 0.13 和 LLVM ld64.lld 19，将二者加入 PATH 或设置 ZIG 与 LD64_LLD。把下面的 EM_PROXY 改为本地绝对路径。请在单独的构建目录执行，先移走同名产物。
 
 ```sh
 EM_PROXY=/path/to/EMProxy.xcframework/ios-arm64/libem_proxy.a IDEVICE="$PWD/../libpocket_verified.a" sh build.sh
-python3 -B verify.py ../IPCC-Desk-Pocket-0.15.ipa
+python3 -B verify.py ../IPCC-Desk-Pocket-0.15.3-APN.ipa
 ```
 
-构建输出为上一级目录中的未签名 IPA。构建脚本会执行布局检查和归档复核。若已安装 Unicorn 2.x，可运行 `python3 -B verify_layout.py ../IPCC-Desk-Pocket-0.15.ipa --emulate` 验证部分读写指令。此发布副本已做 Linux 模拟测试与资源重建核对，未在全新 Mac 和真机上完成端到端验证。
+构建输出为上一级目录中的未签名 IPA。构建脚本会执行布局检查和归档复核。若已安装 Unicorn 2.x，可运行 `python3 -B verify_layout.py ../IPCC-Desk-Pocket-0.15.3-APN.ipa --emulate` 验证部分读写指令。此修改版在 macOS 通过模拟测试与资源重建核对，尚未在 iPhone 完成端到端验证。
 
 ## 第三方组件
 

@@ -47,6 +47,10 @@
 @property(getter=isEnabled) BOOL enabled;
 - (void)addTarget:(id)t action:(SEL)a forControlEvents:(U)e;
 @end
+@interface UISegmentedControl:UIControl
+- (instancetype)initWithItems:(NSArray*)items;
+@property I selectedSegmentIndex;
+@end
 @interface UISwitch:UIControl
 @property(getter=isOn) BOOL on;
 @end

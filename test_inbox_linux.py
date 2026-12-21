@@ -24,7 +24,7 @@ def op(path,code,entry=x.deskOpen):
  assert bool(h)==(code==0)
  return h
 def buf(n):return bytes(i%251 for i in range(n))
-def count():return len(os.listdir('/proc/self/fd'))
+def count():return len(os.listdir('/dev/fd' if os.uname().sysname=='Darwin' else '/proc/self/fd'))
 cases=[]
 def test(label):
  def deco(f):

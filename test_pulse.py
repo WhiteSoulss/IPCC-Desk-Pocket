@@ -209,6 +209,6 @@ with tempfile.TemporaryDirectory() as folder:
     mock.write_text(MOCK)
     sources = [ROOT / "src" / f"{name}.c" for name in ("Pulse", "Services", "Stage")]
     subprocess.run([os.environ.get("CC", "gcc"), "-std=gnu17", "-Wall", "-Werror", "-O2",
-                    "-pthread", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                    "-pthread", "-ffunction-sections", "-fdata-sections", ("-Wl,-dead_strip" if os.uname().sysname=="Darwin" else "-Wl,--gc-sections"),
                     "-I", str(ROOT), *map(str, sources), str(mock), "-o", str(run)], check=True)
     subprocess.run([str(run)], check=True, timeout=22)

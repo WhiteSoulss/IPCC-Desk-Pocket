@@ -35,6 +35,7 @@ typedef struct {double top,left,bottom,right;} Insets;
 - (id)objectForKeyedSubscript:(id)key; - (NSArray*)allKeys;
 @end
 @interface NSArray : NSObject
++ (instancetype)arrayWithObjects:(const id[])objects count:(U)count;
 @property(readonly) U count;
 + (instancetype)arrayWithObjects:(const id[])a count:(U)n;
 - (id)objectAtIndexedSubscript:(U)n;

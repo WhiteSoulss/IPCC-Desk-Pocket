@@ -182,7 +182,7 @@ with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / "services"
     mock.write_text(MOCK)
     subprocess.run([os.environ.get("CC", "gcc"), "-std=gnu17", "-O2", "-Wall", "-Werror",
-                    "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                    "-ffunction-sections", "-fdata-sections", ("-Wl,-dead_strip" if os.uname().sysname=="Darwin" else "-Wl,--gc-sections"),
                     "-I", str(ROOT), str(ROOT / "src/Services.c"), str(ROOT / "src/Stage.c"),
                     str(mock), "-o", str(exe)], check=True)
     result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)

@@ -72,7 +72,7 @@ positions=['idevice_pairing_file_from_bytes(', 'idevice_tcp_provider_new(', 'loc
 assert [sess.index(w) for w in positions]==sorted(sess.index(w) for w in positions)
 assert sess.count('lockdownd_start_session(')==1 and sess.count('=attempt(')==2
 assert all(x not in sess for x in ['installation_proxy_', 'afc_', 'lockdownd_start_service(', 'NSLog','printf(', 'fopen('])
-assert read.count('deskLogin(')==1 and 'int readOnly=!automatic&&(target==0||target==DESK_FILE_PROBE);' in read
+assert read.count('deskLogin(')==1 and 'int readOnly=!automatic&&((target==0&&!apnAfter)||target==DESK_FILE_PROBE||target==DESK_APN_CHECK);' in read
 assert 'deskLogout(&login);' in read and 's.note=loginHint(loginError,retried);' in read
 when_failed=read[read.index('if(loginError.step){'):read.index('Handle ld=useRP?remote.ld:login.ld')]
 assert 'return s;' in when_failed and 'pending' not in when_failed and 'setBool:NO forKey:@"resume"' in when_failed
@@ -178,3 +178,47 @@ assert 'selectRP:' not in guide and '[self run:' not in guide and '[self read]' 
 print("PASS A81 distinguishes failed readback from non-submission and does not start new actions")
 assert read.index('const BOOL waiting=[defs integerForKey:@"pending"]!=0;')<read.index('StageError loginError=useRP?')
 assert 'NSString *outcome=waiting?' in err and 'target>0?' in err
+
+a=(src/'APN.m').read_text()
+assert read.count('syncAPN(')==5 and read.count('APN_STATUS,APN_INSPECT,stillHere)')==2
+assert read.count('APN_CONFIRMED,')==2
+assert read.index('if(onlyAPN){') < read.index('wanted?APN_MANUAL:APN_STATUS') < read.index('if(target==DESK_FILE_PROBE)')
+assert 'if(apnAfter)syncAPN(ld,pair,rp,s,mode,APN_CONFIRMED,(int)pending,stillHere);' in read
+assert read.index('if(s.submitted&&s.carrier)') < read.index('APN_CONFIRMED,target,stillHere)')
+assert 'if(after&&(!apnArmed(s,mode)||wanted!=s.carrier))' in a
+assert 'if(after&&apnArmedAction(s)==APN_INSPECT){origin=APN_STATUS;wanted=APN_INSPECT;}' in a
+assert 'if(!target&&apnPolicy()==APN_RESIDENT)' in read
+assert 'if(restore)' in read and 'if(automatic||apnPolicy()==APN_OFF||[defs integerForKey:@"pending"])' in read
+assert 'if(onlyAPN||restore)expected=apnBinding(result)' in m and 'eq(expected,restore?apnBinding(s):s.finger)' in read
+assert 'apnArm(s,target,mode,restore)' in flow
+assert m.count('self run:(change?DESK_RESTORE_HK:DESK_APN_HK)')==1
+restore=m[m.index('- (void)restoreHK{'):m.index('- (void)read{')]
+assert restore.index('确认恢复')<restore.index('[self stopAuto]')<restore.index('DESK_RESTORE_HK')
+assert 'testedMode!=net' in restore and 'self->result!=seen' in restore and 'self->epoch!=start' in restore
+assert 'apnInitialize();' in m and 'initWithItems:@[@"常驻",@"跟随",@"关闭"]' in m
+assert 'eq(binding,apnBinding(fresh))&&fresh.carrier==s.carrier' in d
+assert a.index('!verifyLine()')<a.index('code=pocket_apn_run(')
+assert 'action==1&&!owned' in a and 'action&&action!=target' in a
+assert m.count('run:DESK_APN_AFTER')==1 and 'self->result==reply' in m
+assert m.count('apnChoose(APN_FOLLOW,seen);')==1
+assert '[self run:DESK_APN_CHECK automatic:NO probe:NO]' in m
+print('PASS separate APN status, manual action and two confirmed switch paths')
+
+assert 'if(onlyAPN)checkedMode=apnReadMode;' in m
+assert '(fileOnly||t==0||onlyAPN||t==DESK_APN_AFTER||reply.submitted))self->apnReadMode=modeID;' in m
+assert '(fileOnly||(t==0&&modeID!=110)))self->testedMode=modeID;' in m
+assert 'if(t>0&&!deskCanSubmit(modeID,checkedMode,t,automatic,voiceConfirmed))' in m
+print('PASS separate APN and carrier permissions for Pocket03 without Wi-Fi')
+
+# A saved RP alone must never hide both classic import paths.
+assert 'BOOL rpOnly=rp&&rpReady&&!primaryReady;' in m
+assert 'pairBtn.hidden=primaryReady;' in m and 'if(!pairBtn.hidden){place(pairBtn,18,next,v,44);next+=54;}' in m
+assert 'rpOnly?@"导入传统配对 · 保留 RP"' in m
+assert 'allow(rpBtn,!busy&&!locating&&(!rp||primaryReady||rpOnly))' in m
+assert 'else if(rpReady)[self ipccImportLocal:sender];' in m
+launch=m[m.index('- (void)viewDidLoad{'):m.index('- (void)viewDidLayoutSubviews{')]
+assert 'BOOL first18=![defs boolForKey:@"reviewed18"]' in launch and '||first18)' in launch
+assert '[defs setBool:NO forKey:@"auto"];[defs setBool:NO forKey:@"resume"]' in launch
+assert 'removeObjectForKey:@"pending"' not in launch
+assert 'SecItemUpdate' not in d
+print("PASS A81 classic import controls are visible with RP alone, upgrade pauses automation and keeps pending state")
